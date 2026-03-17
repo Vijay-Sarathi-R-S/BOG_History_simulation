@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Codex Alternus — Alternate History Sandbox</title>
+  <meta name="description" content="Agentic AI alternate-history sandbox — reshape civilisations, simulate consequences, explore what-if realities."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Cinzel:wght@400;600;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <style>
+    /* ===== SCROLLING FIXES ===== */
+    html, body {
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden; /* Prevent double scrollbars */
+    }
+    
+    body {
+      display: flex;
+      flex-direction: column;
+      background: #0a0c14;
+      color: #e0e0e0;
+    }
+    
+    /* Topbar fixed */
+    .topbar {
+      flex-shrink: 0;
+      height: 60px;
+      background: #11131f;
+      border-bottom: 1px solid #2a2e3f;
+      z-index: 100;
+    }
+    
+    /* Main workspace with scrolling */
+    .workspace {
+      flex: 1;
+      display: flex;
+      gap: 16px;
+      padding: 16px;
+      min-height: 0; /* Critical for flexbox scrolling */
+      height: calc(100vh - 60px); /* Subtract topbar height */
+      overflow: hidden;
+    }
+    
+    /* Left panel - scrollable */
+    .panel-left {
+      width: 280px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: #4a3f2c #1e2128;
+    }
+    
+    /* Custom scrollbar */
+    .panel-left::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    .panel-left::-webkit-scrollbar-track {
+      background: #1e2128;
+      border-radius: 10px;
+    }
+    
+    .panel-left::-webkit-scrollbar-thumb {
+      background: #4a3f2c;
+      border-radius: 10px;
+    }
+    
+    .panel-left::-webkit-scrollbar-thumb:hover {
+      background: #6b5a3f;
+    }
+    
+    /* Center panel - scrollable */
+    .panel-centre {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden; /* Contain the feed */
+    }
+    
+    .panel-header {
+      flex-shrink: 0;
+      padding-bottom: 12px;
+    }
+    
+    .chronicle-feed {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 8px;
+      scrollbar-width: thin;
+      scrollbar-color: #4a3f2c #1e2128;
+    }
+    
+    .chronicle-feed::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    .chronicle-feed::-webkit-scrollbar-track {
+      background: #1e2128;
+    }
+    
+    .chronicle-feed::-webkit-scrollbar-thumb {
+      background: #4a3f2c;
+      border-radius: 10px;
+    }
+    
+    /* Right panel - scrollable */
+    .panel-right {
+      width: 300px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: #4a3f2c #1e2128;
+    }
+    
+    .panel-right::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    .panel-right::-webkit-scrollbar-track {
+      background: #1e2128;
+    }
+    
+    .panel-right::-webkit-scrollbar-thumb {
+      background: #4a3f2c;
+      border-radius: 10px;
+    }
+    
+    /* Action cards should not shrink */
+    .action-card {
+      flex-shrink: 0;
+    }
+    
+    /* Map container fixed height */
+    #leaflet-map {
+      height: 200px;
+      width: 100%;
+      border-radius: 6px;
+      border: 1px solid #2a2e3f;
+    }
+    
+    /* Ensure R cards don't overflow */
+    .rcard {
+      flex-shrink: 0;
+      max-width: 100%;
+    }
+    
+    /* Stats grid responsiveness */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    
+    .stat.wide {
+      grid-column: span 2;
+    }
+    
+    .stat-v.long {
+      white-space: normal;
+      word-break: break-word;
+    }
+    
+    /* Map analysis badge positioning */
+    .map-analysis-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(0, 0, 0, 0.8);
+      color: #ffd966;
+      padding: 8px 15px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-family: 'Rajdhani', sans-serif;
+      border: 1px solid #ffd966;
+      z-index: 1000;
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none; /* Allow clicking through to map */
+    }
+    
+    .map-analysis-badge.show {
+      display: flex;
+    }
+    
+    /* Toast container positioning */
+    #toasts {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+    }
+    
+    /* Loading veil fixed */
+    #loading-veil {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 99999;
+    }
+    
+    /* Modal overlays */
+    .overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 10000;
+      overflow-y: auto;
+    }
+    
+    /* HUD content */
+    .hud-content {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      height: 36px;
+      background: rgba(26, 28, 36, 0.9);
+      border-radius: 36px;
+      border: 1px solid #3e3c2c;
+      color: #ffd966;
+    }
+    
+    /* Region marker animation */
+    @keyframes pulse {
+      0% {
+        transform: scale(0.8);
+        opacity: 0.5;
+      }
+      50% {
+        transform: scale(1.2);
+        opacity: 0.8;
+      }
+      100% {
+        transform: scale(0.8);
+        opacity: 0.5;
+      }
+    }
+    
+    .region-marker {
+      animation: pulse 2s infinite;
+    }
+    
+    /* Ensure text doesn't overflow */
+    .ac-desc, .sub-label, .field {
+      word-wrap: break-word;
+    }
+    
+    /* Make sure the map container doesn't break layout */
+    .rcard > div {
+      position: relative;
+    }
+    
+    /* Loading state for map */
+    .map-status {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #9ca3af;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    /* Historical period tag */
+    .historical-period-tag {
+      background: #2d3748;
+      color: #ffd966;
+      padding: 4px 12px;
+      border-radius: 15px;
+      font-size: 12px;
+      display: inline-block;
+      margin-left: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ══ LOADING VEIL ══════════════════════════════════════════════ -->
+  <div id="loading-veil">
+    <div class="lv-core">
+      <div class="lv-ring"></div>
+      <div class="lv-symbol">⚜</div>
+    </div>
+    <p class="lv-title">CODEX ALTERNUS</p>
+    <p class="lv-msg" id="lv-msg">Initialising world engines…</p>
+  </div>
+
+  <!-- ══ TOP NAVIGATION BAR ════════════════════════════════════════ -->
+  <nav class="topbar">
+    <div class="tb-brand">
+      <span class="tb-logo">⚜</span>
+      <div class="tb-name-group">
+        <span class="tb-name">CODEX ALTERNUS</span>
+        <span class="tb-sub">Agentic Alternate History Sandbox</span>
+      </div>
+    </div>
+
+    <!-- Scenario HUD pill — centre of topbar with map info -->
+    <div class="tb-hud" id="tb-hud">
+      <div class="hud-empty">No world active — begin at Step 1</div>
+    </div>
+
+    <div class="tb-controls">
+      <button class="tb-btn" id="btn-settings" onclick="openSettings()">⚙ API Key</button>
+      <span class="tb-user">{{ username }}</span>
+      <a href="/logout" class="tb-btn tb-btn-dim">⏏ Logout</a>
+    </div>
+  </nav>
+
+  <!-- ══ SETTINGS MODAL ════════════════════════════════════════════ -->
+  <div class="overlay" id="settings-overlay" onclick="closeSettings()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <button class="modal-x" onclick="closeSettings()">✕</button>
+      <div class="modal-icon">⚙</div>
+      <h2 class="modal-h">Gemini API Key</h2>
+      <p class="modal-sub">Set your key here — no file editing required. Stored for this session only.</p>
+      <div id="key-banner" style="margin:12px 0"></div>
+      <input id="api-key-input" type="text" class="field" placeholder="AIzaSy… — get yours at aistudio.google.com/apikey"/>
+      <div class="hint-row">
+        <a href="https://aistudio.google.com/apikey" target="_blank">Get a free key →</a>
+        &nbsp;·&nbsp; Click "Create API key in new project"
+      </div>
+      <button class="btn-accent" style="width:100%;margin-top:14px" onclick="saveApiKey()">✔ Activate Key</button>
+    </div>
+  </div>
+
+  <!-- ══ MAIN LAYOUT ═══════════════════════════════════════════════ -->
+  <div class="workspace">
+
+    <!-- ─────────────────────────────────────────────────────────────
+         LEFT — ACTION PANELS (SCROLLABLE)
+    ───────────────────────────────────────────────────────────────── -->
+    <aside class="panel-left">
+
+      <!-- STEP 1 -->
+      <section class="action-card" id="step1">
+        <div class="ac-number">01</div>
+        <h3 class="ac-title">FORGE A WORLD</h3>
+        <p class="ac-desc">Describe any historical, alternate, sci-fi, or fictional universe. The AI builds it from scratch.</p>
+        <textarea id="scenario-input" class="field textarea" rows="4"
+          placeholder="Examples&#10;• Roman Empire 100 AD — Caesar survived&#10;• Mongol Empire never fell&#10;• 2045 — Tesla discovered antigravity&#10;• Byzantine Empire survives to today"></textarea>
+        <button class="btn-accent" onclick="createScenario()">✒ Create Scenario</button>
+        <button class="btn-ghost danger" onclick="resetWorld()" style="font-size:11px;padding:5px 10px">⊘ Reset World</button>
+      </section>
+
+      <!-- STEP 2 -->
+      <section class="action-card locked" id="step2">
+        <div class="ac-number">02</div>
+        <h3 class="ac-title">REWRITE HISTORY</h3>
+        <p class="ac-desc">Introduce a new event. All 5 AI agents will simulate the consequences, NPC reactions, and chronicle.</p>
+        <input id="event-name" type="text" class="field" placeholder="Event title — e.g. 'The Great Library Survives'"/>
+        <textarea id="event-desc" class="field textarea" rows="2"
+          placeholder="Describe what happened, who was involved, what changed in this world…"></textarea>
+        <button class="btn-accent" onclick="applyEvent()">⚔ Apply Event</button>
+      </section>
+
+      <!-- STEP 3 -->
+      <section class="action-card locked" id="step3">
+        <div class="ac-number">03</div>
+        <h3 class="ac-title">EXPLORE & SIMULATE</h3>
+        <p class="ac-desc">Consult the Oracle, advance time, or watch AI figures act autonomously.</p>
+
+        <div class="sub-group">
+          <div class="sub-label">🔮 What-If Oracle</div>
+          <textarea id="whatif-input" class="field textarea" rows="2"
+            placeholder="What if this empire allied with its neighbour? What if gunpowder was never invented?"></textarea>
+          <button class="btn-secondary" onclick="simulateWhatIf()">Consult the Oracle</button>
+        </div>
+
+        <div class="sub-group">
+          <div class="sub-label">⏳ Advance Time</div>
+          <div class="slider-row">
+            <input type="range" id="yr-slider" min="1" max="50" value="10"
+              oninput="document.getElementById('yr-num').value=this.value"/>
+            <input type="number" id="yr-num" class="num-field" value="10" min="1" max="100"
+              oninput="document.getElementById('yr-slider').value=Math.min(this.value,50)"/>
+            <span class="unit">yrs</span>
+          </div>
+          <button class="btn-secondary" onclick="advanceTurn()">⏩ Let Time Flow</button>
+        </div>
+
+        <div class="sub-group">
+          <div class="sub-label">👑 AI Agent Decisions</div>
+          <button class="btn-secondary" onclick="getNPCActions()">View What Figures Do</button>
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- ─────────────────────────────────────────────────────────────
+         CENTRE — CHRONICLE (SCROLLABLE)
+    ───────────────────────────────────────────────────────────────── -->
+    <main class="panel-centre">
+      <div class="panel-header">
+        <span class="ph-icon">📜</span>
+        <div>
+          <div class="ph-title">ANNALS OF THE CHRONICLE</div>
+          <div class="ph-sub">AI-narrated history — updates with every event, turn, and agent decision</div>
+        </div>
+      </div>
+      <div class="chronicle-feed" id="chronicle-feed">
+        <div class="start-state">
+          <div class="ss-glyph">⚜</div>
+          <div class="ss-title">The Codex Awaits</div>
+          <div class="ss-body">
+            Complete <strong>Step 1</strong> on the left to forge a world.<br>
+            The AI Historian will narrate every event in archaic prose.
+          </div>
+        </div>
+        <!-- Add some sample entries to demonstrate scrolling -->
+        <div class="chronicle-entry" style="margin-top: 20px; opacity: 0.5;">
+          <span class="ce-year">—</span>
+          <div class="ce-content">Create a scenario to begin the chronicle...</div>
+        </div>
+        <div class="chronicle-entry">
+          <span class="ce-year">—</span>
+          <div class="ce-content">The annals await your first command...</div>
+        </div>
+        <div class="chronicle-entry">
+          <span class="ce-year">—</span>
+          <div class="ce-content">History is yours to reshape...</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ─────────────────────────────────────────────────────────────
+         RIGHT — WORLD STATE (SCROLLABLE)
+    ───────────────────────────────────────────────────────────────── -->
+    <aside class="panel-right">
+
+      <!-- Interactive Map with Intelligent Detection -->
+      <div class="rcard">
+        <div class="rcard-title">
+          🗺 INTERACTIVE MAP
+          <button id="btn-load-map" class="map-load-btn" onclick="loadScenarioMap()" title="AI identifies real countries & highlights them">⟳ Load Map</button>
+        </div>
+        <div style="position:relative">
+          <div id="leaflet-map"></div>
+          <div id="map-msg" class="map-msg"></div>
+          <div id="map-status" class="map-status">Create a scenario then click ⟳ Load Map</div>
+          <!-- Intelligent Map Analysis Badge -->
+          <div class="map-analysis-badge" id="mapAnalysisBadge">
+            <i class="fas fa-map-marked-alt"></i>
+            <span id="mapAnalysisText">Analyzing...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- World Overview with Region Info -->
+      <div class="rcard">
+        <div class="rcard-title">
+          🌍 WORLD OVERVIEW
+          <span class="historical-period-tag" id="periodTag" style="display: none;"></span>
+        </div>
+        <div id="world-overview">
+          <p class="no-data">No world active.</p>
+        </div>
+      </div>
+
+      <!-- Vital Stats -->
+      <div class="rcard">
+        <div class="rcard-title">📊 VITAL STATISTICS</div>
+        <div class="stats-grid">
+          <div class="stat"><div class="stat-k">Stability</div><div class="stat-v" id="sv-stability">—</div></div>
+          <div class="stat"><div class="stat-k">Economy</div><div class="stat-v" id="sv-economy">—</div></div>
+          <div class="stat"><div class="stat-k">Technology</div><div class="stat-v" id="sv-tech">—</div></div>
+          <div class="stat"><div class="stat-k">Ideology</div><div class="stat-v long" id="sv-ideology">—</div></div>
+          <div class="stat wide"><div class="stat-k">Active Conflicts</div><div class="stat-v long" id="sv-conflicts">—</div></div>
+          <div class="stat wide"><div class="stat-k">Social Climate</div><div class="stat-v long" id="sv-social">—</div></div>
+        </div>
+      </div>
+
+      <!-- Nations -->
+      <div class="rcard">
+        <div class="rcard-title">🏛 NATIONS <span class="rcard-count" id="n-count"></span></div>
+        <div id="nations-list"><p class="no-data">None yet.</p></div>
+      </div>
+
+      <!-- Key Figures -->
+      <div class="rcard">
+        <div class="rcard-title">👑 KEY FIGURES <span class="rcard-count" id="f-count"></span></div>
+        <div id="npcs-list"><p class="no-data">None yet.</p></div>
+      </div>
+
+      <!-- Factions -->
+      <div class="rcard">
+        <div class="rcard-title">⚔ FACTIONS <span class="rcard-count" id="fc-count"></span></div>
+        <div id="factions-list"><p class="no-data">None yet.</p></div>
+      </div>
+
+    </aside>
+  </div>
+
+  <!-- ══ RESULT MODAL ══════════════════════════════════════════════ -->
+  <div class="overlay" id="result-overlay" onclick="closeModal()">
+    <div class="modal modal-wide" onclick="event.stopPropagation()">
+      <button class="modal-x" onclick="closeModal()">✕</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toasts"></div>
+
+  <!-- Font Awesome for icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/js/map.js"></script>
+  <script src="/static/js/main.js"></script>
+    
+  <!-- Intelligent Map Detection Script -->
+  <script>
+    // Map intelligence variables
+    let currentMapRegion = 'World';
+    let currentMapCoordinates = [20.0, 0.0, 2];
+    let mapAnalysisHistory = [];
+    
+    // Override the createScenario function to include map analysis
+    const originalCreateScenario = window.createScenario;
+    window.createScenario = async function() {
+      const scenarioInput = document.getElementById('scenario-input').value;
+      
+      if (!scenarioInput.trim()) {
+        showToast('Please describe a scenario first', 'warning');
+        return;
+      }
+      
+      // Show loading on map
+      document.getElementById('map-status').innerHTML = '<i class="fas fa-spinner fa-spin"></i> AI analyzing geography...';
+      
+      try {
+        // First, analyze the prompt for map intelligence
+        const mapAnalysis = await analyzePromptForMap(scenarioInput);
+        
+        // Update map based on analysis
+        if (mapAnalysis.success) {
+          updateMapWithAnalysis(mapAnalysis.analysis);
+        }
+        
+        // Call the original createScenario function
+        if (originalCreateScenario) {
+          await originalCreateScenario();
+        }
+        
+      } catch (error) {
+        console.error('Error in intelligent scenario creation:', error);
+        // Still try to create the scenario even if map analysis fails
+        if (originalCreateScenario) {
+          await originalCreateScenario();
+        }
+      }
+    };
+    
+    // Analyze prompt for map intelligence
+    async function analyzePromptForMap(prompt) {
+      const apiKey = localStorage.getItem('gemini_api_key');
+      
+      try {
+        const response = await fetch('/analyze-prompt', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': apiKey || ''
+          },
+          body: JSON.stringify({
+            prompt: prompt,
+            current_map: currentMapRegion
+          })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+          // Store analysis in history
+          mapAnalysisHistory.push({
+            prompt: prompt,
+            analysis: data.analysis,
+            timestamp: new Date().toISOString()
+          });
+          
+          // Show analysis in UI
+          showMapAnalysis(data.analysis);
+          
+          return data;
+        } else {
+          // Fallback to local analysis
+          return localMapAnalysis(prompt);
+        }
+      } catch (error) {
+        console.error('Error analyzing prompt:', error);
+        // Fallback to local analysis
+        return localMapAnalysis(prompt);
+      }
+    }
+    
+    // Local fallback map analysis
+    function localMapAnalysis(prompt) {
+      const promptLower = prompt.toLowerCase();
+      let analysis = {
+        primary_region: 'World',
+        map_type: 'world',
+        coordinates: [20.0, 0.0, 2],
+        historical_period: 'unspecified',
+        confidence: 0.5,
+        reasoning: 'Local analysis fallback'
+      };
+      
+      // India detection
+      if (promptLower.includes('india') || promptLower.includes('indian') || 
+          promptLower.includes('bharat') || promptLower.includes('delhi') || 
+          promptLower.includes('mumbai') || promptLower.includes('gandhi')) {
+        analysis = {
+          primary_region: 'India',
+          map_type: 'country',
+          coordinates: [20.5937, 78.9629, 5],
+          historical_period: extractHistoricalPeriod(promptLower),
+          confidence: 0.8,
+          reasoning: 'India mentioned in prompt'
+        };
+      }
+      // Europe detection
+      else if (promptLower.includes('europe') || promptLower.includes('roman') || 
+               promptLower.includes('france') || promptLower.includes('germany') || 
+               promptLower.includes('britain') || promptLower.includes('uk')) {
+        analysis = {
+          primary_region: 'Europe',
+          map_type: 'region',
+          coordinates: [50.0, 10.0, 4],
+          historical_period: extractHistoricalPeriod(promptLower),
+          confidence: 0.7,
+          reasoning: 'European region mentioned'
+        };
+      }
+      // USA detection
+      else if (promptLower.includes('usa') || promptLower.includes('america') || 
+               promptLower.includes('united states') || promptLower.includes('us')) {
+        analysis = {
+          primary_region: 'USA',
+          map_type: 'country',
+          coordinates: [39.8283, -98.5795, 4],
+          historical_period: extractHistoricalPeriod(promptLower),
+          confidence: 0.7,
+          reasoning: 'USA mentioned in prompt'
+        };
+      }
+      // Asia detection
+      else if (promptLower.includes('asia') || promptLower.includes('china') || 
+               promptLower.includes('japan') || promptLower.includes('korea')) {
+        analysis = {
+          primary_region: 'Asia',
+          map_type: 'region',
+          coordinates: [34.0479, 100.6197, 3],
+          historical_period: extractHistoricalPeriod(promptLower),
+          confidence: 0.6,
+          reasoning: 'Asian region mentioned'
+        };
+      }
+      // Middle East detection
+      else if (promptLower.includes('middle east') || promptLower.includes('arab') || 
+               promptLower.includes('persia') || promptLower.includes('egypt')) {
+        analysis = {
+          primary_region: 'Middle East',
+          map_type: 'region',
+          coordinates: [26.0, 45.0, 4],
+          historical_period: extractHistoricalPeriod(promptLower),
+          confidence: 0.6,
+          reasoning: 'Middle East mentioned'
+        };
+      }
+      
+      return { success: true, analysis: analysis };
+    }
+    
+    // Extract historical period from prompt
+    function extractHistoricalPeriod(prompt) {
+      const periods = {
+        'ancient': ['ancient', 'bc', 'bce', 'roman', 'greek', 'egypt', 'persian'],
+        'medieval': ['medieval', 'middle ages', 'crusades', 'dark ages', 'feudal'],
+        'colonial': ['colonial', 'empire', 'colonization', 'discovery', 'exploration'],
+        'industrial': ['industrial', 'revolution', '1800s', '19th', 'victorian'],
+        'modern': ['modern', 'ww1', 'ww2', 'world war', 'cold war', '20th'],
+        'future': ['future', '22nd', '2100', 'cyberpunk', 'sci-fi']
+      };
+      
+      for (const [period, keywords] of Object.entries(periods)) {
+        if (keywords.some(keyword => prompt.includes(keyword))) {
+          return period;
+        }
+      }
+      
+      return 'unspecified';
+    }
+    
+    // Update map based on analysis
+    function updateMapWithAnalysis(analysis) {
+      if (!window.map) {
+        console.error('Map not initialized');
+        return;
+      }
+      
+      const [lat, lon, zoom] = analysis.coordinates;
+      currentMapRegion = analysis.primary_region;
+      
+      // Update map view
+      window.map.setView([lat, lon], zoom);
+      
+      // Update HUD with region info
+      updateHUDWithRegion(analysis);
+      
+      // Update period tag if historical period specified
+      if (analysis.historical_period && analysis.historical_period !== 'unspecified') {
+        const periodTag = document.getElementById('periodTag');
+        periodTag.textContent = analysis.historical_period.toUpperCase();
+        periodTag.style.display = 'inline-block';
+      } else {
+        document.getElementById('periodTag').style.display = 'none';
+      }
+      
+      // Add a pulsing marker for the region (optional)
+      addRegionMarker(lat, lon, analysis.primary_region);
+      
+      // Update map status
+      document.getElementById('map-status').innerHTML = 
+        `<i class="fas fa-check-circle" style="color:#4ade80"></i> Showing: ${analysis.primary_region}`;
+      
+      showToast(`Map updated to ${analysis.primary_region}`, 'success');
+    }
+    
+    // Show map analysis in UI
+    function showMapAnalysis(analysis) {
+      const badge = document.getElementById('mapAnalysisBadge');
+      const text = document.getElementById('mapAnalysisText');
+      
+      text.innerHTML = `${analysis.primary_region} (${Math.round(analysis.confidence * 100)}% confidence)`;
+      badge.classList.add('show');
+      
+      // Add reasoning as tooltip
+      badge.title = analysis.reasoning;
+      
+      // Hide after 5 seconds
+      setTimeout(() => {
+        badge.classList.remove('show');
+      }, 5000);
+    }
+    
+    // Update HUD with region info
+    function updateHUDWithRegion(analysis) {
+      const hud = document.getElementById('tb-hud');
+      hud.innerHTML = `<div class="hud-content">
+        <i class="fas fa-map-marker-alt" style="color:#ffd966"></i>
+        <span>${analysis.primary_region}</span>
+        ${analysis.historical_period !== 'unspecified' ? 
+          `<span style="margin-left:10px;font-size:11px;color:#9ca3af">${analysis.historical_period}</span>` : ''}
+      </div>`;
+    }
+    
+    // Add region marker
+    function addRegionMarker(lat, lon, regionName) {
+      // Remove existing markers
+      if (window.regionMarker) {
+        window.map.removeLayer(window.regionMarker);
+      }
+      
+      // Create pulsing marker
+      const customIcon = L.divIcon({
+        className: 'region-marker',
+        html: '<div style="background:rgba(255,217,102,0.3);border:2px solid #ffd966;border-radius:50%;width:30px;height:30px;animation:pulse 2s infinite;"></div>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+      
+      window.regionMarker = L.marker([lat, lon], { icon: customIcon })
+        .bindPopup(`<b>${regionName}</b><br>Primary region detected`)
+        .addTo(window.map);
+    }
+    
+    // Override loadScenarioMap to use intelligence
+    const originalLoadScenarioMap = window.loadScenarioMap;
+    window.loadScenarioMap = async function() {
+      const scenarioInput = document.getElementById('scenario-input').value;
+      
+      if (scenarioInput.trim()) {
+        // Analyze the current scenario for map update
+        const analysis = await analyzePromptForMap(scenarioInput);
+        if (analysis.success) {
+          updateMapWithAnalysis(analysis.analysis);
+        }
+      }
+      
+      // Call original function
+      if (originalLoadScenarioMap) {
+        originalLoadScenarioMap();
+      }
+    };
+    
+    // Initialize map with intelligence
+    document.addEventListener('DOMContentLoaded', function() {
+      // Initialize map if not already done
+      if (!window.map) {
+        window.map = L.map('leaflet-map').setView([20.0, 0.0], 2);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap contributors'
+        }).addTo(window.map);
+      }
+      
+      // Check URL parameters for initial region
+      const urlParams = new URLSearchParams(window.location.search);
+      const initialRegion = urlParams.get('region');
+      if (initialRegion) {
+        analyzePromptForMap(initialRegion);
+      }
+    });
+    
+    // Toast function
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      toast.className = `toast toast-${type}`;
+      toast.innerHTML = message;
+      document.getElementById('toasts').appendChild(toast);
+      
+      setTimeout(() => {
+        toast.remove();
+      }, 3000);
+    }
+  </script>
+</body>
+</html>
